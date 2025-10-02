@@ -1,0 +1,20 @@
+/* ===== APP STYLES ===== */
+
+/* Page placeholder styling */
+.page-placeholder {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 50vh;
+  font-size: 2rem;
+  color: #666;
+}
+
+/* ===== NAVBAR ACTIVE STATE ===== */
+
+/* Active navigation item styling */
+.nav-links li.active {
+  background-color: rgba(255, 255, 255, 0.2);
+  color: var(--highlight);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}

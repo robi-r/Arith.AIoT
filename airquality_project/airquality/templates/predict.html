@@ -1,0 +1,254 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Airth.AIoT - Live Air Quality Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/raphael/2.3.0/raphael.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/justgage/1.3.5/justgage.min.js"></script>
+    <style>
+        body { margin:0; font-family:'Arial', sans-serif; background:#f8f9fa; color:#222; }
+        h1 { text-align:center; margin:20px 0; color:#007bff;}
+        .container { max-width:1200px; margin:0 auto; padding:20px;}
+        .inputs { display:flex; justify-content:center; gap:20px; margin-bottom:20px; }
+        .input-box { background:#ffffff; padding:15px; border-radius:10px; text-align:center; min-width:150px; box-shadow: 0 3px 8px rgba(0,0,0,0.15);}
+        .input-box input { width:80%; padding:8px; border-radius:6px; border:1px solid #ccc; font-size:16px; }
+        button { padding:10px 25px; background:#007bff; border:none; border-radius:6px; cursor:pointer; font-size:16px; color:#fff; font-weight:bold; }
+        .status-box, .info-box { display:flex; justify-content:space-around; margin-top:20px; flex-wrap:wrap; }
+        .card { background:#ffffff; padding:20px; border-radius:12px; text-align:center; flex:1 1 200px; margin:10px; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+        .card h2 { margin:0; font-size:20px; color:#007bff; }
+        .card .value { font-size:28px; margin-top:10px; }
+        .gauges { display:flex; justify-content:space-around; flex-wrap:wrap; margin-top:30px; }
+        .gauge-box { flex:1 1 300px; text-align:center; margin:10px; }
+        canvas { background:#ffffff; border-radius:12px; margin-top:20px; }
+        .small-text { font-size:14px; color:#555; margin-top:5px; }
+        .alert-box { background:#e2e3e5; padding:10px 15px; border-radius:8px; margin:10px 0; font-size:16px; }
+        .alert-box.green { background:#d4edda; color:#155724; }
+        .alert-box.yellow { background:#fff3cd; color:#856404; }
+        .alert-box.red { background:#f8d7da; color:#721c24; }
+        #gameBox { background:#ffffff; padding:20px; border-radius:12px; margin-top:30px; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.1);}
+        #gameBox button { margin:5px; padding:8px 15px; background:#28a745; color:#fff; border:none; border-radius:6px; cursor:pointer;}
+        #gameScore { font-size:22px; margin-top:10px; color:#007bff; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Airth.AIoT</h1>
+
+    <!-- Inputs -->
+    <div class="inputs">
+        <div class="input-box">
+            <label for="no2">NO₂ (ppb)</label><br>
+            <input type="number" id="no2" value="20">
+        </div>
+        <div class="input-box">
+            <label for="hcho">HCHO (ppm)</label><br>
+            <input type="number" id="hcho" value="1.2">
+        </div>
+        <div class="input-box">
+            <button onclick="predictAirQuality()">Predict</button>
+        </div>
+    </div>
+
+    <!-- Safety & Risk -->
+    <div class="status-box">
+        <div class="card">
+            <h2>Safety Status</h2>
+            <div class="value" id="safetyText">Waiting...</div>
+            <div class="small-text">Based on NO₂ & HCHO thresholds</div>
+        </div>
+        <div class="card">
+            <h2>Exposure Risk</h2>
+            <div class="value" id="riskScore">Waiting...</div>
+            <div class="small-text">Low/Moderate/High risk for sensitive groups</div>
+        </div>
+        <div class="card">
+            <h2>Health Impact</h2>
+            <div class="value" id="healthImpact">Waiting...</div>
+            <div class="small-text">How this air affects you in real terms</div>
+        </div>
+    </div>
+
+    <!-- Input vs Predicted -->
+    <div class="info-box">
+        <div class="card">
+            <h2>Input vs Predicted NO₂</h2>
+            <div class="value" id="no2Info">Waiting...</div>
+        </div>
+        <div class="card">
+            <h2>Input vs Predicted HCHO</h2>
+            <div class="value" id="hchoInfo">Waiting...</div>
+        </div>
+        <div class="card">
+            <h2>Action Recommendation</h2>
+            <div class="value" id="actionText">Waiting...</div>
+            <div class="small-text">AI suggests immediate steps for health safety</div>
+        </div>
+    </div>
+
+    <!-- Forecast & Vehicles -->
+    <div class="status-box">
+        <div class="card">
+            <h2>Air Quality Forecast</h2>
+            <div id="forecastAlert" class="alert-box">Waiting...</div>
+        </div>
+        <div class="card">
+            <h2>High Pollution Vehicles</h2>
+            <div id="vehicleAlert" class="alert-box">Waiting...</div>
+        </div>
+    </div>
+
+    <!-- Gauges -->
+    <div class="gauges">
+        <div class="gauge-box">
+            <h2>NO₂ Level</h2>
+            <div id="no2Gauge"></div>
+        </div>
+        <div class="gauge-box">
+            <h2>HCHO Level</h2>
+            <div id="hchoGauge"></div>
+        </div>
+    </div>
+
+    <!-- Line Chart -->
+    <canvas id="liveChart" width="1200" height="400"></canvas>
+
+    <!-- Gamified Interaction -->
+    <div id="gameBox">
+        <h2>Interactive Air Quality Game</h2>
+        <p>Click actions to reduce pollution and improve air quality!</p>
+        <button onclick="takeAction('mask')">Wear a mask</button>
+        <button onclick="takeAction('tree')">Plant a tree</button>
+        <button onclick="takeAction('reduceCar')">Reduce car usage</button>
+        <div id="gameScore">Score: 0</div>
+    </div>
+</div>
+
+<script>
+let chartData = {labels: [], datasets: [
+    {label:'NO₂ (ppb)', data:[], borderColor:'#007bff', backgroundColor:'rgba(0,123,255,0.3)', fill:true, tension:0.4},
+    {label:'HCHO (ppm)', data:[], borderColor:'#dc3545', backgroundColor:'rgba(220,53,69,0.3)', fill:true, tension:0.4}
+]};
+
+let liveChart = null;
+let no2Gauge = new JustGage({ id:"no2Gauge", value:0, min:0, max:200, title:"NO₂ (ppb)", levelColors:["#00ff66","#ffc107","#dc3545"] });
+let hchoGauge = new JustGage({ id:"hchoGauge", value:0, min:0, max:3, title:"HCHO (ppm)", levelColors:["#00ff66","#ffc107","#dc3545"] });
+
+function updateChart(history){
+    chartData.labels = history.map(h => h.time);
+    chartData.datasets[0].data = history.map(h => h.NO2);
+    chartData.datasets[1].data = history.map(h => h.HCHO);
+
+    if(liveChart) liveChart.destroy();
+    const ctx = document.getElementById('liveChart').getContext('2d');
+    liveChart = new Chart(ctx, { type:'line', data: chartData, options: {
+        responsive:true,
+        plugins:{ legend:{ labels:{ color:'#007bff' } } },
+        scales:{ y:{ beginAtZero:true, ticks:{color:'#007bff'} }, x:{ ticks:{color:'#007bff'} } }
+    }});
+}
+
+// Gamified score
+let gameScore = 0;
+function takeAction(action){
+    let improvement = 0;
+    if(action==='mask') improvement = 2;
+    if(action==='tree') improvement = 5;
+    if(action==='reduceCar') improvement = 7;
+    gameScore += improvement;
+    document.getElementById('gameScore').textContent = `Score: ${gameScore}`;
+    let no2Input = parseFloat(document.getElementById('no2').value) - improvement*0.5;
+    let hchoInput = parseFloat(document.getElementById('hcho').value) - improvement*0.02;
+    document.getElementById('no2').value = Math.max(0,no2Input).toFixed(1);
+    document.getElementById('hcho').value = Math.max(0,hchoInput).toFixed(2);
+    predictAirQuality();
+}
+
+// Prediction + live trend simulation
+function predictAirQuality(){
+    const NO2 = parseFloat(document.getElementById('no2').value);
+    const HCHO = parseFloat(document.getElementById('hcho').value);
+
+    fetch("/airquality/predict/", {
+        method:"POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({NO2:NO2,HCHO:HCHO})
+    })
+    .then(res=>res.json())
+    .then(data=>{
+        if(data.status==="success"){
+            const predictedNO2 = data.data.predicted_NO2;
+            const predictedHCHO = data.data.predicted_HCHO;
+            const safety = data.data.safety;
+            const risk = data.data.riskScore;
+            const forecast = data.data.forecast;
+            const vehicles = data.data.vehicles;
+            const history = data.data.history;
+
+            // Safety & Risk
+            document.getElementById('safetyText').textContent = safety;
+            document.getElementById('safetyText').style.color = safety==="Safe"?"#28a745":(safety==="Moderate"?"#ffc107":"#dc3545");
+            let riskLabel="Low", color="#28a745";
+            if(risk>=50 && risk<75){riskLabel="Moderate"; color="#ffc107";}
+            if(risk>=75){riskLabel="High"; color="#dc3545";}
+            document.getElementById('riskScore').textContent = `${riskLabel} (${risk}/100)`;
+            document.getElementById('riskScore').style.color = color;
+
+            // Input vs Predicted
+            document.getElementById('no2Info').textContent = `${NO2} → ${predictedNO2}`;
+            document.getElementById('hchoInfo').textContent = `${HCHO} → ${predictedHCHO}`;
+
+            // Health Impact
+            let cigarettes = Math.round(predictedNO2 / 20);
+            let asthmaRisk = predictedHCHO>1.5 ? "High risk for asthma attacks" : "Low risk for sensitive individuals";
+            document.getElementById('healthImpact').textContent = `≈ ${cigarettes} cigarettes/day | ${asthmaRisk}`;
+
+            // Recommended Action
+            let action = "Normal breathing";
+            if(risk>=50 && risk<75) action="Limit outdoor activity, wear mask";
+            if(risk>=75) action="Stay indoors, use air purifier, seek medical help if sensitive";
+            document.getElementById('actionText').textContent = action;
+
+            // Gauges
+            no2Gauge.refresh(predictedNO2);
+            hchoGauge.refresh(predictedHCHO);
+
+            // Update chart
+            updateChart(history);
+
+            // Forecast Alert
+            const alertBox = document.getElementById('forecastAlert');
+            if(forecast && forecast.text){
+                alertBox.textContent = forecast.text;
+                alertBox.className = `alert-box ${forecast.level || ''}`;
+            } else {
+                alertBox.textContent = "No forecast available";
+                alertBox.className = "alert-box";
+            }
+
+            // Vehicle Alert
+            const vehicleBox = document.getElementById('vehicleAlert');
+            if(vehicles && vehicles.length>0){
+                vehicleBox.textContent = `High pollution vehicles detected: ${vehicles.join(', ')}`;
+            } else {
+                vehicleBox.textContent = "No highly polluting vehicles detected";
+            }
+
+        } else { alert("Prediction failed: "+data.message); }
+    })
+    .catch(err=>{console.error(err); alert("Error: "+err);});
+}
+
+// Simulate live IoT + satellite data
+setInterval(()=>{
+    const simulatedNO2 = 20 + Math.random()*80;
+    const simulatedHCHO = 0.5 + Math.random()*1.5;
+    document.getElementById('no2').value = simulatedNO2.toFixed(1);
+    document.getElementById('hcho').value = simulatedHCHO.toFixed(2);
+    predictAirQuality();
+}, 5000);
+
+</script>
+</body>
+</html>
